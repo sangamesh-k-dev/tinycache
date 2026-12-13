@@ -233,6 +233,16 @@
       <div id="entriesContainer" class="entries-grid">
         <div class="empty">Cache is currently empty. Click a demo button or run <code>SET</code> above!</div>
       </div>
+      <div class="toolbar" id="bottomPager" style="margin-top:12px;margin-bottom:0;display:none">
+        <div class="toolbar-group" style="font-size:12.5px;color:var(--muted)" id="bottomRangeText"></div>
+        <div class="toolbar-group">
+          <button id="bBtnFirst" onclick="goToPage(1)">&laquo; First</button>
+          <button id="bBtnPrev" onclick="goToPage(currentPage - 1)">&lsaquo; Prev</button>
+          <span style="font-size:12.5px;color:var(--muted)" id="bPageText">Page 1 of 1</span>
+          <button id="bBtnNext" onclick="goToPage(currentPage + 1)">Next &rsaquo;</button>
+          <button id="bBtnLast" onclick="goToPage(totalPages)">Last (LRU) &raquo;</button>
+        </div>
+      </div>
     </section>
   </div>
 
@@ -436,6 +446,20 @@
 
         const entries = s.entries || [];
         const offset = (currentPage - 1) * pageLimit;
+        const bottomPager = document.getElementById("bottomPager");
+        if (entries.length > 0 && totalPages > 1) {
+          bottomPager.style.display = "flex";
+          document.getElementById("bottomRangeText").textContent =
+            `Showing #${(offset + 1).toLocaleString()}–#${(offset + entries.length).toLocaleString()} of ${s.filtered_keys.toLocaleString()}`;
+          document.getElementById("bPageText").textContent =
+            `Page ${currentPage.toLocaleString()} of ${totalPages.toLocaleString()}`;
+          document.getElementById("bBtnFirst").disabled = currentPage <= 1;
+          document.getElementById("bBtnPrev").disabled = currentPage <= 1;
+          document.getElementById("bBtnNext").disabled = currentPage >= totalPages;
+          document.getElementById("bBtnLast").disabled = currentPage >= totalPages;
+        } else {
+          bottomPager.style.display = "none";
+        }
         const hintEl = document.getElementById("inspectHint");
         if (s.filtered_keys > 0) {
           const startNum = offset + 1;
