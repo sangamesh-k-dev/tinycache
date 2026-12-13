@@ -50,3 +50,9 @@ internal/protocol.WriteValue -> bufio.Writer -> TCP Socket
 - **Idle Deadlines & Panic Isolation:** Connections refresh read/write deadlines (`IdleTimeout`, default `60s`) per request and recover any unexpected panics inside the per-connection goroutine.
 - **Pipelining-Aware Flushing:** After executing a command, the connection handler flushes its `bufio.Writer` only when `parser.Buffered() == 0` (or on `QUIT`), allowing pipelined batches to coalesce into fewer syscalls.
 - **Graceful Shutdown:** `Server.Shutdown` closes the listener, cancels the expiration worker context, closes active sockets to unblock reads, and waits for all goroutines to terminate.
+
+## 6. Local Visual Inspector (`internal/dashboard`)
+
+- **Zero-Dependency Web UI:** Embedded HTML/CSS/JS via `//go:embed static/index.html`, served on `--http-port` (default `127.0.0.1:8080`, disable with `--http-port 0`).
+- **Live Inspection:** `GET /api/state` calls `Store.Inspect()` to stream current entries in exact `MRU -> LRU` order along with remaining TTLs and atomic metrics.
+- **Unified Execution:** `POST /api/command` routes interactive browser commands through the same `commands.Registry` used by TCP clients.

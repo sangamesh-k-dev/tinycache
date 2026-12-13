@@ -89,10 +89,11 @@ git clone https://github.com/sangamesh-k-dev/tinycache.git
 cd tinycache
 ```
 
-**Terminal 1 — Start the server:**
+**Terminal 1 — Start the server (and live browser visualizer):**
 ```bash
 go run ./cmd/tinycache --port 6380
 ```
+Then open **`http://127.0.0.1:8080`** in your browser to watch live keys, TTL countdown bars, LRU eviction order (`MRU -> LRU`), memory usage, and 1-click real-life demos in real time! *(Pass `--http-port 0` to disable the web visualizer.)*
 
 **Terminal 2 — Connect with the interactive CLI (or `redis-cli`):**
 ```bash
@@ -170,6 +171,7 @@ Deep dives:
 | :--- | :--- | :--- |
 | `--host` | `127.0.0.1` | Bind address (localhost only by default) |
 | `--port` | `6380` | TCP port |
+| `--http-port` | `8080` | Live web visualizer port (`0` disables dashboard) |
 | `--max-memory` | `67108864` (64 MiB) | Logical byte budget (`len(key) + len(value)`) |
 | `--max-clients` | `128` | Maximum concurrent TCP clients |
 | `--max-key-size` | `1024` (1 KiB) | Maximum key size in bytes |

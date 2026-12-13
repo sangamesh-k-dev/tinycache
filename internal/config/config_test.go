@@ -53,6 +53,8 @@ func TestValidateRejectsInvalidConfig(t *testing.T) {
 		{"empty host", func(c *Config) { c.Host = "   " }},
 		{"port zero", func(c *Config) { c.Port = 0 }},
 		{"port too high", func(c *Config) { c.Port = 70000 }},
+		{"negative http port", func(c *Config) { c.HTTPPort = -1 }},
+		{"http port too high", func(c *Config) { c.HTTPPort = 70000 }},
 		{"non-positive max memory", func(c *Config) { c.MaxMemory = 0 }},
 		{"non-positive max clients", func(c *Config) { c.MaxClients = -1 }},
 		{"non-positive max key size", func(c *Config) { c.MaxKeySize = 0 }},

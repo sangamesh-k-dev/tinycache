@@ -14,6 +14,7 @@ import (
 const (
 	DefaultHost           = "127.0.0.1"
 	DefaultPort           = 6380
+	DefaultHTTPPort       = 8080
 	DefaultMaxMemory      = 64 * 1024 * 1024 // 64 MiB
 	DefaultMaxClients     = 128
 	DefaultMaxKeySize     = 1024            // 1 KiB
@@ -29,6 +30,7 @@ const (
 type Config struct {
 	Host           string
 	Port           int
+	HTTPPort       int
 	MaxMemory      int64
 	MaxClients     int
 	MaxKeySize     int
@@ -45,6 +47,7 @@ func Default() Config {
 	return Config{
 		Host:           DefaultHost,
 		Port:           DefaultPort,
+		HTTPPort:       DefaultHTTPPort,
 		MaxMemory:      DefaultMaxMemory,
 		MaxClients:     DefaultMaxClients,
 		MaxKeySize:     DefaultMaxKeySize,
@@ -67,6 +70,7 @@ func ParseFlags(args []string, stderr io.Writer) (Config, error) {
 
 	fs.StringVar(&cfg.Host, "host", cfg.Host, "host address to bind")
 	fs.IntVar(&cfg.Port, "port", cfg.Port, "TCP port to listen on")
+	fs.IntVar(&cfg.HTTPPort, "http-port", cfg.HTTPPort, "HTTP visualizer port (0 disables dashboard)")
 	fs.Int64Var(&cfg.MaxMemory, "max-memory", cfg.MaxMemory, "logical cache memory limit in bytes")
 	fs.IntVar(&cfg.MaxClients, "max-clients", cfg.MaxClients, "maximum concurrent client connections")
 	fs.IntVar(&cfg.MaxKeySize, "max-key-size", cfg.MaxKeySize, "maximum key size in bytes")
@@ -95,6 +99,9 @@ func (c Config) Validate() error {
 	}
 	if c.Port < 1 || c.Port > 65535 {
 		return fmt.Errorf("port must be between 1 and 65535, got %d", c.Port)
+	}
+	if c.HTTPPort < 0 || c.HTTPPort > 65535 {
+		return fmt.Errorf("http-port must be between 0 and 65535, got %d", c.HTTPPort)
 	}
 	if c.MaxMemory <= 0 {
 		return fmt.Errorf("max-memory must be positive, got %d", c.MaxMemory)
@@ -129,4 +136,9 @@ func (c Config) Validate() error {
 // Address returns the host:port TCP listen address.
 func (c Config) Address() string {
 	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+}
+
+// HTTPAddress returns the host:http-port dashboard listen address.
+func (c Config) HTTPAddress() string {
+	return net.JoinHostPort(c.Host, strconv.Itoa(c.HTTPPort))
 }

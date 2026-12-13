@@ -301,3 +301,30 @@ func TestMemoryAccountingConsistency(t *testing.T) {
 	_ = s.Delete("a") // total 0
 	assertBytes(0)
 }
+
+func TestStoreInspectMRUOrderAndExpiry(t *testing.T) {
+	clk := NewMockClock(time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC))
+	s := New(1024, clk, nil)
+
+	_ = s.Set("oldest", []byte("1"), 0)
+	_ = s.Set("temp", []byte("2"), 5*time.Second)
+	_ = s.Set("newest", []byte("3"), 0)
+	_, _ = s.Get("oldest") // touch oldest -> MRU order: [oldest, newest, temp]
+
+	items := s.Inspect()
+	if len(items) != 3 {
+		t.Fatalf("expected 3 entries, got %d", len(items))
+	}
+	if items[0].Key != "oldest" || items[1].Key != "newest" || items[2].Key != "temp" {
+		t.Fatalf("unexpected MRU order: %+v", items)
+	}
+	if items[0].TTLMillis != -1 || items[2].TTLMillis != 5000 {
+		t.Fatalf("unexpected TTLs: %+v", items)
+	}
+
+	clk.Advance(5 * time.Second)
+	itemsAfter := s.Inspect()
+	if len(itemsAfter) != 2 || itemsAfter[0].Key != "oldest" || itemsAfter[1].Key != "newest" {
+		t.Fatalf("expected expired key removed by Inspect, got %+v", itemsAfter)
+	}
+}

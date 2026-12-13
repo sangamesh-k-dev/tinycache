@@ -2,11 +2,13 @@ package store
 
 import (
 	"container/list"
+	"encoding/hex"
 	"errors"
 	"math"
 	"strconv"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"tinycache/internal/metrics"
 )
@@ -358,6 +360,64 @@ func (s *Store) UsedBytes() int64 {
 // MaxBytes returns the configured logical byte capacity.
 func (s *Store) MaxBytes() int64 {
 	return s.maxBytes
+}
+
+// Inspect returns a snapshot of all live entries ordered from Most Recently Used to Least Recently Used.
+func (s *Store) Inspect() []EntrySnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := s.clock.Now()
+	var expired int64
+	out := make([]EntrySnapshot, 0, len(s.items))
+
+	for elem := s.lru.Front(); elem != nil; {
+		next := elem.Next()
+		key := elem.Value.(string)
+		entry, ok := s.items[key]
+		if !ok {
+			s.lru.Remove(elem)
+			delete(s.lruIndex, key)
+			elem = next
+			continue
+		}
+		if isExpired(entry, now) {
+			s.removeEntryLocked(key, entry)
+			expired++
+			elem = next
+			continue
+		}
+
+		ttlMs := int64(-1)
+		if !entry.ExpiresAt.IsZero() {
+			ttlMs = entry.ExpiresAt.Sub(now).Milliseconds()
+			if ttlMs < 0 {
+				ttlMs = 0
+			}
+		}
+
+		valStr := formatPreviewValue(entry.Value)
+		out = append(out, EntrySnapshot{
+			Key:        key,
+			Value:      valStr,
+			ValueBytes: len(entry.Value),
+			EntryBytes: entry.Size,
+			TTLMillis:  ttlMs,
+		})
+		elem = next
+	}
+
+	if expired > 0 && s.metrics != nil {
+		s.metrics.AddExpiredKeys(expired)
+	}
+	return out
+}
+
+func formatPreviewValue(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	return "0x" + hex.EncodeToString(b)
 }
 
 func validateGlob(pattern string) bool {

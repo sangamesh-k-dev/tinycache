@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TinyCache — Live Visual Inspector</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --card-2: #0f141b;
+      --border: #30363d;
+      --text: #f0f6fc;
+      --muted: #8b949e;
+      --cyan: #00f2fe;
+      --green: #3fb950;
+      --red: #f85149;
+      --purple: #d2a8ff;
+      --amber: #d29922;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 14px; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .title-group h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+    .badge {
+      font-size: 11px; padding: 3px 9px; border-radius: 999px; font-weight: 700;
+      background: rgba(0, 242, 254, 0.12); color: var(--cyan); border: 1px solid rgba(0, 242, 254, 0.4);
+    }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .controls { display: flex; align-items: center; gap: 10px; }
+    .status-dot {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--green);
+      background: rgba(63, 185, 80, 0.12); border: 1px solid rgba(63, 185, 80, 0.35);
+      padding: 5px 10px; border-radius: 999px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+    button {
+      cursor: pointer; border: 1px solid var(--border); background: #21262d; color: var(--text);
+      padding: 8px 13px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      transition: border-color 0.15s, background 0.15s, transform 0.05s;
+    }
+    button:hover { border-color: var(--cyan); background: #29303a; }
+    button:active { transform: translateY(1px); }
+    button.primary { background: rgba(0, 242, 254, 0.14); border-color: rgba(0, 242, 254, 0.5); color: var(--cyan); }
+    button.green { background: rgba(63, 185, 80, 0.14); border-color: rgba(63, 185, 80, 0.5); color: var(--green); }
+    button.purple { background: rgba(210, 168, 255, 0.14); border-color: rgba(210, 168, 255, 0.5); color: var(--purple); }
+    button.danger { background: rgba(248, 81, 73, 0.12); border-color: rgba(248, 81, 73, 0.45); color: #ff7b72; }
+
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 12px; margin-bottom: 18px;
+    }
+    .stat {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px;
+    }
+    .stat .label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat .val { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px;
+    }
+    .panel h2 { margin: 0 0 6px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .panel p.hint { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+
+    .mem-bar-bg {
+      height: 12px; border-radius: 999px; background: #0d1117; border: 1px solid var(--border); overflow: hidden;
+    }
+    .mem-bar-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--green)); transition: width 0.25s ease;
+    }
+    .mem-meta { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+
+    .demo-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .cmd-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    input[type="text"] {
+      flex: 1; min-width: 240px; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      font-family: Consolas, "Courier New", monospace; font-size: 13.5px;
+    }
+    input[type="text"]:focus { outline: none; border-color: var(--cyan); }
+    .reply-box {
+      margin-top: 12px; padding: 11px 13px; border-radius: 8px; background: var(--bg);
+      border: 1px solid var(--border); font-family: Consolas, "Courier New", monospace; font-size: 13px;
+      white-space: pre-wrap; color: #79c0ff; min-height: 40px;
+    }
+    .reply-err { color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); }
+    .reply-ok { color: var(--green); }
+
+    .lru-legend {
+      display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 10px;
+    }
+    .lru-legend span strong { color: var(--text); }
+    .entries-grid { display: flex; flex-direction: column; gap: 10px; }
+    .entry {
+      display: grid; grid-template-columns: 76px minmax(150px, 1.2fr) minmax(160px, 1.5fr) 105px 175px 130px;
+      align-items: center; gap: 12px;
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px;
+    }
+    .entry.is-lru { border-color: rgba(210, 153, 34, 0.55); }
+    .rank {
+      font-size: 11.5px; font-weight: 700; text-align: center; padding: 4px 8px; border-radius: 6px;
+      background: #21262d; color: var(--muted);
+    }
+    .rank.mru { background: rgba(0, 242, 254, 0.14); color: var(--cyan); }
+    .rank.lru { background: rgba(210, 153, 34, 0.16); color: var(--amber); }
+    .key { font-family: Consolas, "Courier New", monospace; font-size: 13.5px; font-weight: 700; word-break: break-all; }
+    .val {
+      font-family: Consolas, "Courier New", monospace; font-size: 13px; color: #a5d6ff;
+      background: var(--bg); border: 1px solid #21262d; padding: 5px 8px; border-radius: 6px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .size { font-size: 12.5px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+    .ttl-wrap { display: flex; flex-direction: column; gap: 4px; }
+    .ttl-text { font-size: 12px; font-variant-numeric: tabular-nums; }
+    .ttl-bar { height: 6px; border-radius: 999px; background: #21262d; overflow: hidden; }
+    .ttl-fill { height: 100%; background: var(--green); transition: width 0.25s linear; }
+    .actions { display: flex; gap: 6px; justify-content: flex-end; }
+    .actions button { padding: 5px 9px; font-size: 12px; }
+    .empty {
+      text-align: center; padding: 28px 16px; color: var(--muted);
+      border: 1px dashed var(--border); border-radius: 10px; font-size: 13.5px;
+    }
+    @media (max-width: 880px) {
+      .entry { grid-template-columns: 1fr; gap: 8px; }
+      .size { text-align: left; }
+      .actions { justify-content: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title-group">
+        <h1>TinyCache Live Visualizer <span class="badge" id="versionBadge">v0.1.0</span></h1>
+        <div class="sub">Local Engine Inspector · TCP <code id="tcpAddr">127.0.0.1:6380</code> · Policy: <strong id="evictPolicy">LRU</strong></div>
+      </div>
+      <div class="controls">
+        <span class="status-dot"><span class="dot"></span><span id="connStatus">Live (500ms)</span></span>
+        <button id="togglePollBtn" onclick="togglePolling()">Pause</button>
+        <button onclick="refreshState()">Refresh</button>
+      </div>
+    </header>
+
+    <section class="stats">
+      <div class="stat"><div class="label">Live Keys</div><div class="val" id="stKeys">0</div></div>
+      <div class="stat"><div class="label">Cache Hits</div><div class="val" style="color:var(--green)" id="stHits">0</div></div>
+      <div class="stat"><div class="label">Cache Misses</div><div class="val" style="color:var(--amber)" id="stMisses">0</div></div>
+      <div class="stat"><div class="label">Expired Keys</div><div class="val" style="color:var(--cyan)" id="stExpired">0</div></div>
+      <div class="stat"><div class="label">Evicted (LRU)</div><div class="val" style="color:var(--purple)" id="stEvicted">0</div></div>
+      <div class="stat"><div class="label">Commands Run</div><div class="val" id="stCmds">0</div></div>
+      <div class="stat"><div class="label">TCP Clients</div><div class="val" id="stClients">0</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>Logical Memory Budget <span id="memPct" style="font-size:13px;color:var(--cyan)">0%</span></h2>
+      <div class="mem-bar-bg"><div class="mem-bar-fill" id="memFill"></div></div>
+      <div class="mem-meta">
+        <span>Used: <strong id="memUsed">0 B</strong> (keys + values)</span>
+        <span>Max Capacity: <strong id="memMax">0 B</strong></span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Try Real-Life Scenarios &amp; Commands</h2>
+      <p class="hint">Click a real-life demo button or run any TinyCache command to watch TTL countdowns, atomic counters, and LRU eviction live.</p>
+      <div class="demo-row">
+        <button class="primary" onclick="runDemoOTP()">1. Send Login OTP (15s TTL)</button>
+        <button class="green" onclick="runDemoRateLimit()">2. Simulate API Hit (+1 Counter)</button>
+        <button class="purple" onclick="runDemoSeedPages()">3. Seed 4 Hot Pages</button>
+        <button class="danger" onclick="clearVisibleKeys()">Clear Keys</button>
+      </div>
+      <form class="cmd-row" onsubmit="event.preventDefault(); sendRawCommand();">
+        <input id="cmdInput" type="text" placeholder='e.g. SET session:alice "active" EX 20' value='SET otp:user:42 "482910" EX 15' />
+        <button class="primary" type="submit">Run Command</button>
+      </form>
+      <div id="replyBox" class="reply-box">Ready. Run a command or click a demo above.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Live Cache Keys (MRU &rarr; LRU Order) <span style="font-size:12.5px;color:var(--muted)" id="uptimeText">Uptime: 0s</span></h2>
+      <p class="hint">Top item is <strong>Most Recently Used (MRU)</strong>. Bottom item is <strong>Least Recently Used (LRU)</strong> — evicted first when memory fills up.</p>
+      <div class="lru-legend">
+        <span><strong>MRU</strong> = Recently read/written</span>
+        <span><strong>LRU</strong> = Next eviction candidate</span>
+      </div>
+      <div id="entriesContainer" class="entries-grid">
+        <div class="empty">Cache is currently empty. Click a demo button or run <code>SET</code> above!</div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let polling = true;
+    let timer = null;
+    const ttlMaxSeen = new Map();
+    let currentKeys = [];
+
+    function formatBytes(b) {
+      if (b < 1024) return b + " B";
+      if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " KiB";
+      return (b / (1024 * 1024)).toFixed(2) + " MiB";
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[s]));
+    }
+
+    async function execCommand(command) {
+      const box = document.getElementById("replyBox");
+      try {
+        const res = await fetch("/api/command", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ command })
+        });
+        const data = await res.json();
+        box.className = "reply-box " + (data.ok ? "reply-ok" : "reply-err");
+        box.textContent = "> " + command + "\n" + (data.reply || "");
+      } catch (err) {
+        box.className = "reply-box reply-err";
+        box.textContent = "Request failed: " + err.message;
+      }
+      await refreshState();
+    }
+
+    function sendRawCommand() {
+      const input = document.getElementById("cmdInput");
+      const cmd = input.value.trim();
+      if (!cmd) return;
+      execCommand(cmd);
+    }
+
+    function runDemoOTP() {
+      const code = Math.floor(100000 + Math.random() * 900000);
+      execCommand(`SET otp:user:42 "${code}" EX 15`);
+    }
+
+    async function runDemoRateLimit() {
+      await execCommand(`INCR ratelimit:ip:127.0.0.1`);
+      const ttlRes = await fetch("/api/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command: "TTL ratelimit:ip:127.0.0.1" })
+      });
+      const ttlData = await ttlRes.json();
+      if (ttlData.reply === "(integer) -1") {
+        await execCommand(`EXPIRE ratelimit:ip:127.0.0.1 30`);
+      }
+    }
+
+    async function runDemoSeedPages() {
+      await execCommand(`MSET page:home "cached-html-v1" page:pricing "tiers-json" page:docs "readme-html" flag:dark "on"`);
+    }
+
+    async function clearVisibleKeys() {
+      if (currentKeys.length === 0) return;
+      const quoted = currentKeys.map(k => `"${k.replace(/"/g, '\\"')}"`).join(" ");
+      await execCommand("DEL " + quoted);
+    }
+
+    function quoteKey(k) {
+      return `"${k.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+    }
+
+    async function refreshState() {
+      try {
+        const res = await fetch("/api/state", { cache: "no-store" });
+        const s = await res.json();
+
+        document.getElementById("versionBadge").textContent = "v" + s.version;
+        document.getElementById("tcpAddr").textContent = s.tcp_address;
+        document.getElementById("evictPolicy").textContent = (s.eviction_policy || "lru").toUpperCase();
+        document.getElementById("uptimeText").textContent = "Uptime: " + s.uptime_seconds + "s";
+
+        document.getElementById("stKeys").textContent = s.keys;
+        document.getElementById("stHits").textContent = s.cache_hits;
+        document.getElementById("stMisses").textContent = s.cache_misses;
+        document.getElementById("stExpired").textContent = s.expired_keys;
+        document.getElementById("stEvicted").textContent = s.evicted_keys;
+        document.getElementById("stCmds").textContent = s.total_commands;
+        document.getElementById("stClients").textContent = s.connected_clients;
+
+        const pct = s.logical_max_bytes > 0 ? Math.min(100, (s.logical_used_bytes / s.logical_max_bytes) * 100) : 0;
+        document.getElementById("memFill").style.width = pct.toFixed(1) + "%";
+        document.getElementById("memPct").textContent = pct.toFixed(2) + "%";
+        document.getElementById("memUsed").textContent = formatBytes(s.logical_used_bytes);
+        document.getElementById("memMax").textContent = formatBytes(s.logical_max_bytes);
+
+        const entries = s.entries || [];
+        currentKeys = entries.map(e => e.key);
+        const container = document.getElementById("entriesContainer");
+        if (entries.length === 0) {
+          ttlMaxSeen.clear();
+          container.innerHTML = '<div class="empty">Cache is currently empty. Click a demo button or run <code>SET</code> above!</div>';
+          return;
+        }
+
+        const liveSet = new Set(currentKeys);
+        for (const k of ttlMaxSeen.keys()) {
+          if (!liveSet.has(k)) ttlMaxSeen.delete(k);
+        }
+
+        container.innerHTML = entries.map((e, idx) => {
+          const isMRU = idx === 0;
+          const isLRU = idx === entries.length - 1 && entries.length > 1;
+          const rankLabel = isMRU ? "#1 MRU" : (isLRU ? `#${idx + 1} LRU` : `#${idx + 1}`);
+          const rankClass = isMRU ? "rank mru" : (isLRU ? "rank lru" : "rank");
+
+          let ttlHtml = '<span class="ttl-text" style="color:var(--muted)">Persistent (no TTL)</span>';
+          if (e.ttl_ms >= 0) {
+            const prevMax = ttlMaxSeen.get(e.key) || e.ttl_ms || 1;
+            const maxMs = Math.max(prevMax, e.ttl_ms, 1000);
+            ttlMaxSeen.set(e.key, maxMs);
+            const pctLeft = Math.max(0, Math.min(100, (e.ttl_ms / maxMs) * 100));
+            const color = pctLeft < 25 ? "var(--red)" : (pctLeft < 55 ? "var(--amber)" : "var(--green)");
+            ttlHtml = `
+              <span class="ttl-text" style="color:${color}">${(e.ttl_ms / 1000).toFixed(1)}s left</span>
+              <div class="ttl-bar"><div class="ttl-fill" style="width:${pctLeft.toFixed(1)}%;background:${color}"></div></div>
+            `;
+          }
+
+          const qk = quoteKey(e.key);
+          return `
+            <div class="entry ${isLRU ? 'is-lru' : ''}">
+              <div class="${rankClass}">${rankLabel}</div>
+              <div class="key">${escapeHtml(e.key)}</div>
+              <div class="val" title="${escapeHtml(e.value)}">${escapeHtml(e.value)}</div>
+              <div class="size">${e.entry_bytes} B</div>
+              <div class="ttl-wrap">${ttlHtml}</div>
+              <div class="actions">
+                <button onclick='execCommand("GET " + ${JSON.stringify(qk)})'>GET</button>
+                <button class="danger" onclick='execCommand("DEL " + ${JSON.stringify(qk)})'>DEL</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      } catch (err) {
+        document.getElementById("connStatus").textContent = "Disconnected";
+      }
+    }
+
+    function togglePolling() {
+      polling = !polling;
+      document.getElementById("togglePollBtn").textContent = polling ? "Pause" : "Resume";
+      document.getElementById("connStatus").textContent = polling ? "Live (500ms)" : "Paused";
+    }
+
+    refreshState();
+    timer = setInterval(() => {
+      if (polling) refreshState();
+    }, 500);
+  </script>
+</body>
+</html>

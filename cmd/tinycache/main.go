@@ -5,12 +5,15 @@ import (
 	"errors"
 	"flag"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
 	"tinycache/internal/config"
+	"tinycache/internal/dashboard"
 	"tinycache/internal/metrics"
 	"tinycache/internal/server"
 	"tinycache/internal/store"
@@ -31,6 +34,26 @@ func main() {
 	s := store.New(cfg.MaxMemory, store.RealClock{}, m)
 	srv := server.New(cfg, s, m, logger)
 
+	var httpSrv *http.Server
+	if cfg.HTTPPort > 0 {
+		httpLn, err := net.Listen("tcp", cfg.HTTPAddress())
+		if err != nil {
+			logger.Printf("warning: visual dashboard unavailable on http://%s: %v", cfg.HTTPAddress(), err)
+		} else {
+			dash := dashboard.New(cfg, s, m)
+			httpSrv = &http.Server{
+				Handler:           dash.Handler(),
+				ReadHeaderTimeout: 5 * time.Second,
+			}
+			logger.Printf("Visual Dashboard listening at http://%s", cfg.HTTPAddress())
+			go func() {
+				if err := httpSrv.Serve(httpLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					logger.Printf("dashboard stopped with error: %v", err)
+				}
+			}()
+		}
+	}
+
 	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -50,6 +73,11 @@ func main() {
 		logger.Println("shutdown signal received, closing connections...")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		if httpSrv != nil {
+			if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+				logger.Printf("dashboard shutdown error: %v", err)
+			}
+		}
 		if err := srv.Shutdown(shutdownCtx); err != nil {
 			logger.Printf("graceful shutdown error: %v", err)
 		}

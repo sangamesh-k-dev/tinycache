@@ -26,6 +26,15 @@ type KeyValue struct {
 	Value []byte
 }
 
+// EntrySnapshot represents a read-only view of a live entry ordered in the LRU list.
+type EntrySnapshot struct {
+	Key        string `json:"key"`
+	Value      string `json:"value"`
+	ValueBytes int    `json:"value_bytes"`
+	EntryBytes int64  `json:"entry_bytes"`
+	TTLMillis  int64  `json:"ttl_ms"` // -1 means persistent
+}
+
 func computeEntrySize(key string, value []byte) int64 {
 	return int64(len(key)) + int64(len(value))
 }
