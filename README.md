@@ -21,6 +21,10 @@ In real applications, reading from a disk database (like PostgreSQL or MySQL) fo
 1. **Use it locally** as a lightweight, `redis-cli`-compatible cache server on port `6380` (without conflicting with Redis on `6379`).
 2. **See how real databases work internally** — TCP networking, RESP2 wire framing, mutex concurrency, lazy + active TTL expiration, and $O(1)$ LRU eviction.
 
+<div align="center">
+  <img src="screenshots/tinycache-realworld-overview.svg" alt="How TinyCache Helps in the Real World" width="100%" />
+</div>
+
 ---
 
 ## Real-World Examples

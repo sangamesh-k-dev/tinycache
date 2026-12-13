@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680" role="img" aria-label="How TinyCache Helps in the Real World">
+  <defs>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#F85149"/>
+    </marker>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#00F2FE"/>
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#8B949E"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect x="0" y="0" width="1200" height="680" rx="16" fill="#0D1117"/>
+
+  <!-- Header -->
+  <text x="600" y="50" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#F0F6FC">How TinyCache Helps in the Real World</text>
+  <text x="600" y="80" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="15" fill="#8B949E">Keep hot, short-lived data in RAM instead of overloading your main disk database</text>
+
+  <!-- TOP LEFT: WITHOUT CACHE -->
+  <rect x="40" y="108" width="540" height="252" rx="12" fill="#161B22" stroke="#F85149" stroke-opacity="0.55" stroke-width="1.5"/>
+  <rect x="64" y="128" width="166" height="26" rx="13" fill="#3D1A1A" stroke="#F85149" stroke-width="1"/>
+  <text x="147" y="145" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="700" fill="#FF7B72">WITHOUT A CACHE</text>
+
+  <rect x="64" y="182" width="146" height="74" rx="10" fill="#21262D" stroke="#30363D" stroke-width="1.2"/>
+  <text x="137" y="214" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#F0F6FC">Web / Mobile App</text>
+  <text x="137" y="236" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" fill="#8B949E">Every request</text>
+
+  <line x1="210" y1="219" x2="342" y2="219" stroke="#F85149" stroke-width="2.2" marker-end="url(#arrow-red)"/>
+  <text x="276" y="207" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="600" fill="#FF7B72">Hits disk every time</text>
+
+  <rect x="348" y="182" width="208" height="74" rx="10" fill="#21262D" stroke="#F85149" stroke-opacity="0.7" stroke-width="1.2"/>
+  <text x="452" y="214" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#F0F6FC">Main Disk Database</text>
+  <text x="452" y="236" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" fill="#FF7B72">Slower I/O + higher load</text>
+
+  <text x="64" y="294" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" fill="#C9D1D9">&#8226; OTPs, sessions, and counters waste expensive DB queries</text>
+  <text x="64" y="320" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" fill="#C9D1D9">&#8226; Requires manual cron jobs to delete expired temporary rows</text>
+
+  <!-- TOP RIGHT: WITH TINYCACHE -->
+  <rect x="620" y="108" width="540" height="252" rx="12" fill="#161B22" stroke="#00F2FE" stroke-opacity="0.65" stroke-width="1.5"/>
+  <rect x="644" y="128" width="184" height="26" rx="13" fill="#0E2F38" stroke="#00F2FE" stroke-width="1"/>
+  <text x="736" y="145" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="700" fill="#00F2FE">WITH TINYCACHE (RAM)</text>
+
+  <rect x="644" y="182" width="122" height="74" rx="10" fill="#21262D" stroke="#30363D" stroke-width="1.2"/>
+  <text x="705" y="214" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#F0F6FC">App / API</text>
+  <text x="705" y="236" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" fill="#8B949E">TCP :6380</text>
+
+  <line x1="766" y1="219" x2="818" y2="219" stroke="#00F2FE" stroke-width="2.2" marker-end="url(#arrow-cyan)"/>
+  <text x="792" y="207" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="600" fill="#00F2FE">RESP2</text>
+
+  <rect x="822" y="174" width="192" height="90" rx="10" fill="#0C252E" stroke="#00F2FE" stroke-width="1.8"/>
+  <text x="918" y="202" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="#00F2FE">TinyCache (RAM)</text>
+  <text x="918" y="224" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#E6EDF3">~95 ns store · ~30 µs TCP</text>
+  <text x="918" y="245" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="600" fill="#3FB950">Auto TTL + LRU Eviction</text>
+
+  <line x1="1014" y1="219" x2="1046" y2="219" stroke="#8B949E" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arrow-muted)"/>
+  <rect x="1050" y="188" width="90" height="62" rx="10" fill="#21262D" stroke="#30363D" stroke-dasharray="4,3" stroke-width="1.2"/>
+  <text x="1095" y="216" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" fill="#C9D1D9">Main DB</text>
+  <text x="1095" y="236" text-anchor="middle" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#8B949E">Miss only</text>
+
+  <text x="644" y="294" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" fill="#C9D1D9">&#8226; Hot reads and atomic counters finish directly in memory</text>
+  <text x="644" y="320" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" fill="#C9D1D9">&#8226; Temporary keys expire automatically with zero cleanup code</text>
+
+  <!-- BOTTOM SECTION: 3 REAL-WORLD USE CASES -->
+  <!-- Card 1 -->
+  <rect x="40" y="388" width="352" height="252" rx="12" fill="#161B22" stroke="#30363D" stroke-width="1.5"/>
+  <text x="62" y="422" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#00F2FE">1. Login OTPs &amp; Sessions</text>
+  <text x="62" y="444" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12.5" fill="#8B949E">Auto-expire temporary codes without DB cleanup</text>
+
+  <rect x="62" y="462" width="308" height="114" rx="8" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
+  <text x="76" y="487" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#79C0FF">&gt; SET otp:user:42 "482910" EX 300</text>
+  <text x="76" y="510" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#3FB950">OK</text>
+  <text x="76" y="534" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#79C0FF">&gt; TTL otp:user:42</text>
+  <text x="76" y="557" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#8B949E">(integer) 298  # deletes at 0s</text>
+
+  <text x="62" y="608" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12.5" fill="#C9D1D9">Lazy read check + background sweep remove expired keys.</text>
+
+  <!-- Card 2 -->
+  <rect x="424" y="388" width="352" height="252" rx="12" fill="#161B22" stroke="#30363D" stroke-width="1.5"/>
+  <text x="446" y="422" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#3FB950">2. API Rate Limiting</text>
+  <text x="446" y="444" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12.5" fill="#8B949E">Atomic counters across concurrent client requests</text>
+
+  <rect x="446" y="462" width="308" height="114" rx="8" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
+  <text x="460" y="487" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#79C0FF">&gt; SET limit:ip:1.2.3.4 "0" EX 60</text>
+  <text x="460" y="510" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#3FB950">OK</text>
+  <text x="460" y="534" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#79C0FF">&gt; INCR limit:ip:1.2.3.4</text>
+  <text x="460" y="557" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#8B949E">(integer) 1    # atomic + keeps TTL</text>
+
+  <text x="446" y="608" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12.5" fill="#C9D1D9">Mutex-protected INCR prevents race conditions &amp; lost counts.</text>
+
+  <!-- Card 3 -->
+  <rect x="808" y="388" width="352" height="252" rx="12" fill="#161B22" stroke="#30363D" stroke-width="1.5"/>
+  <text x="830" y="422" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#D2A8FF">3. Bounded Memory (LRU)</text>
+  <text x="830" y="444" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12.5" fill="#8B949E">Keep hot keys cached without running out of RAM</text>
+
+  <rect x="830" y="462" width="308" height="114" rx="8" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
+  <text x="844" y="487" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#79C0FF">MRU  [home]  [user:42]  [flag:ui]</text>
+  <text x="844" y="510" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#3FB950">NEW  + [pricing] (cache full)</text>
+  <text x="844" y="534" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#FF7B72">LRU  evicted [flag:ui] in O(1)</text>
+  <text x="844" y="557" font-family="Consolas, 'Courier New', monospace" font-size="12.5" fill="#8B949E">NOW  [pricing] [home] [user:42]</text>
+
+  <text x="830" y="608" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12.5" fill="#C9D1D9">Respects --max-memory byte cap automatically.</text>
+</svg>
