@@ -1,0 +1,25 @@
+# Binaries
+/tinycache
+/tinycache.exe
+/tinycache-cli
+/tinycache-cli.exe
+*.exe
+*.dll
+*.so
+*.dylib
+/bin/
+/dist/
+
+# Test and coverage artifacts
+*.test
+*.out
+coverage.txt
+coverage.html
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
