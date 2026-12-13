@@ -13,16 +13,14 @@
 
 ---
 
-## Why TinyCache? (And How It Helps You)
+## Why TinyCache? (Real-Life Story)
 
-In real applications, reading from a disk database (like PostgreSQL or MySQL) for every user session, OTP code, API rate limit, or product lookup is slow and expensive. **In-memory caches** solve this by keeping hot data in RAM with automatic expiration and memory limits.
+Imagine a user logging into your app with a 5-minute OTP, a bot spamming your submit button, or 10,000 shoppers opening the same product page at the same time.
 
-**TinyCache** is a clean, readable, working implementation of that exact engine built from zero external dependencies so you can:
-1. **Use it locally** as a lightweight, `redis-cli`-compatible cache server on port `6380` (without conflicting with Redis on `6379`).
-2. **See how real databases work internally** — TCP networking, RESP2 wire framing, mutex concurrency, lazy + active TTL expiration, and $O(1)$ LRU eviction.
+Without a cache, your app repeats heavy work on every single request and needs extra cleanup jobs for temporary data. **TinyCache** runs alongside your app in memory so temporary data expires on its own, counters never lose counts under heavy traffic, and memory stays bounded automatically.
 
 <div align="center">
-  <img src="screenshots/tinycache-realworld-overview.svg" alt="How TinyCache Helps in the Real World" width="100%" />
+  <img src="screenshots/tinycache-realworld-overview.svg" alt="Where TinyCache Helps: Real-Life User Flows" width="100%" />
 </div>
 
 ---
