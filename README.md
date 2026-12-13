@@ -1,31 +1,111 @@
 # TinyCache — Day 01/100
 
-A lightweight, Redis-inspired, in-memory key-value database and caching server built from scratch in Go (`v0.1.0`) using only the Go standard library.
+<div align="center">
 
-## 1. Project Overview
+**A fast, Redis-inspired in-memory key-value database built from scratch in Go (`v0.1.0`) — using only the Go standard library.**
 
-TinyCache implements a concurrent TCP server speaking a supported subset of the Redis **RESP2** protocol on port `6380`, backed by a thread-safe hash map, lazy and active **TTL expiration**, **LRU eviction** under a configurable logical byte budget, live server metrics (`INFO`), and an interactive terminal client (`tinycache-cli`).
+[![Go](https://img.shields.io/badge/Go-1.22%2B_Stdlib-00ADD8?style=flat-square&logo=go&logoColor=white)](go.mod)
+[![Release](https://img.shields.io/badge/Release-v0.1.0-0969da?style=flat-square)](https://github.com/sangamesh-k-dev/tinycache/releases/tag/v0.1.0)
+[![License](https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square)](LICENSE)
+[![CI](https://github.com/sangamesh-k-dev/tinycache/actions/workflows/ci.yml/badge.svg)](https://github.com/sangamesh-k-dev/tinycache/actions)
 
-## 2. Educational Objective
+</div>
 
-This is **Day 01/100** of the **100 Days of Open Source** engineering challenge. Its purpose is to explore how in-memory databases work internally:
-- Buffered, binary-safe wire protocol framing (RESP2)
-- Concurrent TCP servers, deadlines, client bounds, and graceful shutdown
-- Mutex-protected storage, defensive byte copying, and atomic multi-step commands
-- Lazy and periodic active key expiration with deterministic clock injection
-- Constant-time $O(1)$ LRU eviction with logical memory accounting
+---
 
-## 3. Supported Features
+## Why TinyCache? (And How It Helps You)
 
-- **Storage Engine (`internal/store`):** Binary-safe `[]byte` values, defensive copies, atomic `INCR`/`DECR`/`MGET`/`MSET`.
-- **Expiration (`internal/store/expiration.go`):** `EX`/`PX` on `SET`, `EXPIRE`, `TTL`, `PTTL`, `PERSIST`, lazy checks + background sweep worker.
-- **Eviction (`internal/store/lru.go`):** Hash map + `container/list` doubly linked list with logical byte capacity (`len(key) + len(value)`).
-- **RESP2 Protocol (`internal/protocol`):** Simple strings (`+`), errors (`-`), integers (`:`), bulk strings (`$`), null bulk strings (`$-1`), arrays (`*`), fragmented reads, and pipelining.
-- **TCP Server (`internal/server`):** Concurrent per-connection goroutines bounded by `--max-clients`, idle read/write deadlines, panic isolation, and graceful shutdown.
-- **Interactive CLI (`cmd/tinycache-cli`):** Quote-aware prompt, readable output formatting, one-shot mode, and clean disconnect.
-- **Metrics (`internal/metrics`):** Atomic uptime, connected clients, commands processed, cache hits/misses, expired keys, evicted keys, and logical memory gauges via `INFO`.
+In real applications, reading from a disk database (like PostgreSQL or MySQL) for every user session, OTP code, API rate limit, or product lookup is slow and expensive. **In-memory caches** solve this by keeping hot data in RAM with automatic expiration and memory limits.
 
-## 4. Architecture Diagram
+**TinyCache** is a clean, readable, working implementation of that exact engine built from zero external dependencies so you can:
+1. **Use it locally** as a lightweight, `redis-cli`-compatible cache server on port `6380` (without conflicting with Redis on `6379`).
+2. **See how real databases work internally** — TCP networking, RESP2 wire framing, mutex concurrency, lazy + active TTL expiration, and $O(1)$ LRU eviction.
+
+---
+
+## Real-World Examples
+
+### 1. Temporary OTPs & User Sessions (Auto-Expiring Keys)
+Instead of storing short-lived 5-minute OTP codes or login sessions in your main database and running cron jobs to delete old rows, let TinyCache expire them automatically:
+
+```text
+tinycache> SET otp:user:42 "482910" EX 300
+OK
+tinycache> GET otp:user:42
+"482910"
+tinycache> TTL otp:user:42
+(integer) 298
+# After 300 seconds, TinyCache automatically removes it:
+tinycache> GET otp:user:42
+(nil)
+```
+
+### 2. Thread-Safe API Rate Limiting & Live Counters
+When 100 requests hit your backend at the same millisecond, naive `read -> +1 -> write` logic loses updates. TinyCache executes `INCR` / `DECR` atomically under its mutex while **preserving the existing TTL**:
+
+```text
+tinycache> SET ratelimit:127.0.0.1 "0" EX 60
+OK
+tinycache> INCR ratelimit:127.0.0.1
+(integer) 1
+tinycache> INCR ratelimit:127.0.0.1
+(integer) 2
+tinycache> TTL ratelimit:127.0.0.1
+(integer) 58
+```
+
+### 3. Bounded RAM Cache with Automatic LRU Eviction
+Run TinyCache with a strict memory cap (for example, `1 MiB` for testing or `64 MiB` by default). Frequently read items stay hot in cache; when capacity fills up, the **Least Recently Used (LRU)** key is automatically evicted so memory never grows unbounded:
+
+```bash
+go run ./cmd/tinycache --max-memory 1048576
+```
+
+### 4. Batch Fetching Hot Dashboard Data (`MSET` / `MGET`)
+Fetch multiple user profile fields or feature flags in one atomic round-trip:
+
+```text
+tinycache> MSET flag:dark_mode "on" flag:beta_ui "off"
+OK
+tinycache> MGET flag:dark_mode flag:beta_ui flag:missing
+1) "on"
+2) "off"
+3) (nil)
+```
+
+---
+
+## 30-Second Quick Start
+
+Requires **Go 1.22+**:
+
+```bash
+git clone https://github.com/sangamesh-k-dev/tinycache.git
+cd tinycache
+```
+
+**Terminal 1 — Start the server:**
+```bash
+go run ./cmd/tinycache --port 6380
+```
+
+**Terminal 2 — Connect with the interactive CLI (or `redis-cli`):**
+```bash
+go run ./cmd/tinycache-cli --port 6380
+```
+
+Or run one-shot commands / use standard `redis-cli`:
+```bash
+go run ./cmd/tinycache-cli --port 6380 PING
+redis-cli -p 6380 SET hello world
+redis-cli -p 6380 GET hello
+```
+
+> Also see [`examples/basic-client/main.go`](examples/basic-client/main.go) for connecting directly from a Go application.
+
+---
+
+## Architecture Overview
 
 ```text
   tinycache-cli / redis-cli / Go App
@@ -34,99 +114,52 @@ This is **Day 01/100** of the **100 Days of Open Source** engineering challenge.
                  ▼
   ┌─────────────────────────────────────────┐
   │            TinyCache Server             │
-  │  Connection Manager (bounded goroutines)│
-  │  RESP2 Parser & Encoder (bufio)         │
-  │  Command Registry (18 commands)         │
+  │  • Bounded goroutine pool (max-clients) │
+  │  • Buffered binary-safe RESP2 parser    │
+  │  • 18-command router & size validation  │
   └────────────────────┬────────────────────┘
                        │ sync.Mutex
                        ▼
   ┌─────────────────────────────────────────┐
   │         Thread-Safe Store Engine        │
-  │  map[string]*Entry + LRU list + Clock   │
-  │  Active Expiration Worker + Metrics     │
+  │  • Hash map + O(1) doubly-linked LRU    │
+  │  • Defensive []byte copying             │
+  │  • Lazy + periodic TTL sweep + metrics  │
   └─────────────────────────────────────────┘
 ```
 
-See [docs/architecture.md](docs/architecture.md) and [docs/protocol.md](docs/protocol.md) for deeper internals.
+Deep dives:
+- [docs/architecture.md](docs/architecture.md) — Locking strategy, defensive copying, logical vs. RSS memory, LRU & TTL internals
+- [docs/protocol.md](docs/protocol.md) — Supported RESP2 wire types, framing limits, and command semantics
 
-## 5. Installation Instructions
+---
 
-Requires **Go 1.22+**:
+## Supported Commands (18)
 
-```bash
-git clone https://github.com/sangamesh-k-dev/tinycache.git
-cd tinycache
-go build ./cmd/tinycache
-go build ./cmd/tinycache-cli
-```
-
-## 6. Usage Examples
-
-Start the server:
-
-```bash
-go run ./cmd/tinycache --port 6380
-```
-
-Start the interactive CLI in another terminal:
-
-```bash
-go run ./cmd/tinycache-cli --port 6380
-```
-
-Example session:
-
-```text
-TinyCache CLI v0.1.0
-Connected to 127.0.0.1:6380
-tinycache> PING
-PONG
-tinycache> SET project "TinyCache" EX 60
-OK
-tinycache> GET project
-"TinyCache"
-tinycache> TTL project
-(integer) 60
-tinycache> INCR counter
-(integer) 1
-tinycache> DBSIZE
-(integer) 2
-tinycache> QUIT
-Disconnected.
-```
-
-You can also connect using `redis-cli`:
-
-```bash
-redis-cli -p 6380 PING
-redis-cli -p 6380 SET hello world
-redis-cli -p 6380 GET hello
-```
-
-## 7. Supported Commands
-
-| Command | Example | Description |
+| Command | Example | What It Does |
 | :--- | :--- | :--- |
-| `PING` | `PING` | Check connectivity (`PONG` or echo message) |
+| `PING` | `PING` | Health check (`PONG` or echo message) |
 | `ECHO` | `ECHO hello` | Return supplied message |
-| `SET` | `SET name Sangamesh [EX s \| PX ms]` | Store key/value with optional TTL |
-| `GET` | `GET name` | Retrieve value |
+| `SET` | `SET name Sangamesh [EX s \| PX ms]` | Store value with optional seconds (`EX`) or ms (`PX`) TTL |
+| `GET` | `GET name` | Retrieve value (or `(nil)` if missing/expired) |
 | `DEL` | `DEL name` | Delete one or more keys |
 | `EXISTS` | `EXISTS name` | Count existing live keys |
 | `EXPIRE` | `EXPIRE name 60` | Set expiration in seconds |
-| `TTL` | `TTL name` | Remaining lifetime in seconds (`-1`/`-2`) |
-| `PTTL` | `PTTL name` | Remaining lifetime in milliseconds (`-1`/`-2`) |
-| `PERSIST` | `PERSIST name` | Remove key expiration |
+| `TTL` | `TTL name` | Remaining lifetime in seconds (`-1` persistent, `-2` missing) |
+| `PTTL` | `PTTL name` | Remaining lifetime in milliseconds (`-1` / `-2`) |
+| `PERSIST` | `PERSIST name` | Remove expiration from a key |
 | `INCR` | `INCR counter` | Atomically increment integer (preserves TTL) |
 | `DECR` | `DECR counter` | Atomically decrement integer (preserves TTL) |
-| `MGET` | `MGET a b c` | Atomic multi-key get |
-| `MSET` | `MSET a 1 b 2` | Atomic multi-key set |
-| `KEYS` | `KEYS user/*` | List live keys matching glob pattern |
-| `DBSIZE` | `DBSIZE` | Number of live keys |
-| `INFO` | `INFO` | Server, client, memory, and cache stats |
-| `QUIT` | `QUIT` | Close client connection |
+| `MGET` | `MGET a b c` | Atomic multi-key read |
+| `MSET` | `MSET a 1 b 2` | Atomic multi-key write |
+| `KEYS` | `KEYS user/*` | List live keys matching glob pattern (`*`, `?`, `[...]`) |
+| `DBSIZE` | `DBSIZE` | Count of live keys |
+| `INFO` | `INFO` | Live server, client, memory, hit/miss, and eviction stats |
+| `QUIT` | `QUIT` | Close client connection cleanly |
 
-## 8. Configuration
+---
+
+## Configuration Flags
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
@@ -142,7 +175,9 @@ redis-cli -p 6380 GET hello
 | `--expire-interval` | `1s` | Active expiration sweep interval |
 | `--eviction-policy` | `lru` | Eviction policy (`lru`) |
 
-## 9. Testing Instructions
+---
+
+## Testing & Verification
 
 ```bash
 go fmt ./...
@@ -153,9 +188,11 @@ go test -race ./...
 go test -fuzz=FuzzParse -fuzztime=10s ./internal/protocol
 ```
 
-> **Windows Note:** `go test -race` requires `CGO_ENABLED=1` with a C compiler (such as MinGW-w64 `gcc`) in `PATH`.
+> **Windows Note:** `go test -race` requires `CGO_ENABLED=1` with a C compiler (such as MinGW-w64 `gcc`) in `PATH`. CI runs `-race` automatically on `ubuntu-latest`.
 
-## 10. Benchmark Results
+---
+
+## Benchmark Results
 
 Measured locally on **Windows 11 (`windows/amd64`)**, **11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz**, **Go 1.27.4** using:
 
@@ -178,21 +215,24 @@ go test -v '-bench=.' -benchmem ./benchmarks
 
 See [docs/benchmarks.md](docs/benchmarks.md) for benchmark definitions and methodology.
 
-## 11. Known Limitations
+---
 
-- **No authentication, TLS, or ACLs:** Binds to `127.0.0.1` by default and must not be exposed directly to untrusted networks.
-- **Logical memory accounting:** `--max-memory` tracks `len(key) + len(value)` only; Go map buckets, linked-list nodes, and runtime heap overhead add to actual OS RSS.
-- **Single-mutex store:** Simple and race-free for educational clarity, though high-core-count workloads could contend on the global mutex compared to sharded maps.
-- **In-memory only:** Data is lost on server restart (persistence snapshots are not part of `v0.1.0`).
-- **Subset of RESP2 & commands:** Inline telnet commands, pub/sub, transactions (`MULTI`/`EXEC`), Lua, and clustering are intentionally excluded.
+## Known Limitations & Future Improvements
 
-## 12. Future Improvements
+**Current Scope (v0.1.0):**
+- **Localhost only by default:** No authentication, TLS, or ACLs — do not expose directly to untrusted networks.
+- **Logical memory accounting:** `--max-memory` tracks `len(key) + len(value)` only, excluding Go map/list/runtime heap overhead.
+- **Single-mutex store & volatile memory:** Simple and race-free for learning; data is not persisted across restarts.
+- **Supported RESP2 subset:** Pub/sub, `MULTI`/`EXEC`, Lua scripting, and clustering are excluded.
 
+**Planned Improvements:**
 - Sharded lock striping for higher multi-core write throughput
 - Optional RDB/AOF-style snapshot persistence
-- Sampled active expiration to keep large keyspace sweeps $O(1)$ per tick
+- Sampled active expiration for $O(1)$ per-tick sweeps on huge keyspaces
 - TLS & `AUTH` support
 
-## 13. License
+---
 
-Released under the [MIT License](LICENSE).
+## License
+
+Released under the [MIT License](LICENSE). Built as **Day 01/100** of **100 Days of Open Source** by **Sangamesh K**.
