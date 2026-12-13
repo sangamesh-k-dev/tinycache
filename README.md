@@ -54,7 +54,7 @@ See [docs/architecture.md](docs/architecture.md) and [docs/protocol.md](docs/pro
 Requires **Go 1.22+**:
 
 ```bash
-git clone https://github.com/nexussoftwareproducts/tinycache.git
+git clone https://github.com/sangamesh-k-dev/tinycache.git
 cd tinycache
 go build ./cmd/tinycache
 go build ./cmd/tinycache-cli
