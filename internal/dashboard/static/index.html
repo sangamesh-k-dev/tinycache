@@ -100,6 +100,19 @@
       display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 10px;
     }
     .lru-legend span strong { color: var(--text); }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      margin-bottom: 12px; padding: 10px 12px; background: var(--bg);
+      border: 1px solid var(--border); border-radius: 10px;
+    }
+    .toolbar-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .toolbar input[type="text"] { min-width: 220px; padding: 7px 10px; font-size: 12.5px; }
+    .toolbar input[type="number"], .toolbar select {
+      padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); font-size: 12.5px;
+    }
+    .toolbar button { padding: 6px 11px; font-size: 12.5px; }
+    .toolbar button:disabled { opacity: 0.45; cursor: not-allowed; }
     .entries-grid { display: flex; flex-direction: column; gap: 10px; }
     .entry {
       display: grid; grid-template-columns: 76px minmax(150px, 1.2fr) minmax(160px, 1.5fr) 105px 175px 130px;
@@ -192,6 +205,27 @@
     <section class="panel">
       <h2>Live Cache Keys (MRU &rarr; LRU Order) <span style="font-size:12.5px;color:var(--muted)" id="uptimeText">Uptime: 0s</span></h2>
       <p class="hint" id="inspectHint">Top item is <strong>Most Recently Used (MRU)</strong>. Bottom item is <strong>Least Recently Used (LRU)</strong> — evicted first when memory fills up.</p>
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <input id="searchInput" type="text" placeholder="Search key (e.g. otp:user:50000)" oninput="onSearchChanged()" />
+          <button onclick="clearSearch()">Clear Filter</button>
+          <select id="limitSelect" onchange="onLimitChanged()">
+            <option value="50">50 / page</option>
+            <option value="100" selected>100 / page</option>
+            <option value="250">250 / page</option>
+          </select>
+        </div>
+        <div class="toolbar-group">
+          <button id="btnFirst" onclick="goToPage(1)">&laquo; First</button>
+          <button id="btnPrev" onclick="goToPage(currentPage - 1)">&lsaquo; Prev</button>
+          <span style="font-size:12.5px;color:var(--muted)">Page</span>
+          <input id="pageInput" type="number" min="1" value="1" style="width:74px" onkeydown="if(event.key==='Enter'){jumpToInputPage();}" />
+          <span style="font-size:12.5px;color:var(--muted)" id="totalPagesText">of 1</span>
+          <button onclick="jumpToInputPage()">Go</button>
+          <button id="btnNext" onclick="goToPage(currentPage + 1)">Next &rsaquo;</button>
+          <button id="btnLast" onclick="goToPage(totalPages)">Last (LRU) &raquo;</button>
+        </div>
+      </div>
       <div class="lru-legend">
         <span><strong>MRU</strong> = Recently read/written</span>
         <span><strong>LRU</strong> = Next eviction candidate</span>
@@ -207,6 +241,11 @@
     let timer = null;
     const ttlMaxSeen = new Map();
     let currentKeys = [];
+    let currentPage = 1;
+    let totalPages = 1;
+    let pageLimit = 100;
+    let searchQuery = "";
+    let searchTimer = null;
 
     function formatBytes(b) {
       if (b < 1024) return b + " B";
@@ -322,10 +361,59 @@
       return `"${k.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
     }
 
+    function goToPage(p) {
+      currentPage = Math.max(1, Math.min(totalPages || 1, p));
+      document.getElementById("pageInput").value = currentPage;
+      refreshState();
+    }
+
+    function jumpToInputPage() {
+      const val = parseInt(document.getElementById("pageInput").value, 10);
+      if (!isNaN(val)) goToPage(val);
+    }
+
+    function onLimitChanged() {
+      pageLimit = parseInt(document.getElementById("limitSelect").value, 10) || 100;
+      currentPage = 1;
+      refreshState();
+    }
+
+    function onSearchChanged() {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        searchQuery = document.getElementById("searchInput").value.trim();
+        currentPage = 1;
+        refreshState();
+      }, 200);
+    }
+
+    function clearSearch() {
+      document.getElementById("searchInput").value = "";
+      searchQuery = "";
+      currentPage = 1;
+      refreshState();
+    }
+
     async function refreshState() {
       try {
-        const res = await fetch("/api/state", { cache: "no-store" });
+        const params = new URLSearchParams({
+          page: String(currentPage),
+          limit: String(pageLimit),
+          q: searchQuery
+        });
+        const res = await fetch("/api/state?" + params.toString(), { cache: "no-store" });
         const s = await res.json();
+
+        currentPage = s.page || 1;
+        totalPages = s.total_pages || 1;
+        document.getElementById("totalPagesText").textContent = "of " + totalPages.toLocaleString();
+        if (document.activeElement !== document.getElementById("pageInput")) {
+          document.getElementById("pageInput").value = currentPage;
+        }
+        document.getElementById("btnFirst").disabled = currentPage <= 1;
+        document.getElementById("btnPrev").disabled = currentPage <= 1;
+        document.getElementById("btnNext").disabled = currentPage >= totalPages;
+        document.getElementById("btnLast").disabled = currentPage >= totalPages;
 
         document.getElementById("versionBadge").textContent = "v" + s.version;
         document.getElementById("tcpAddr").textContent = s.tcp_address;
@@ -347,9 +435,13 @@
         document.getElementById("memMax").textContent = formatBytes(s.logical_max_bytes);
 
         const entries = s.entries || [];
+        const offset = (currentPage - 1) * pageLimit;
         const hintEl = document.getElementById("inspectHint");
-        if (s.keys > entries.length) {
-          hintEl.innerHTML = `Showing top <strong>${entries.length}</strong> Most Recently Used keys out of <strong>${s.keys.toLocaleString()}</strong> live keys (capped so your browser stays fast).`;
+        if (s.filtered_keys > 0) {
+          const startNum = offset + 1;
+          const endNum = offset + entries.length;
+          const filterNote = s.query ? ` matching "<code>${escapeHtml(s.query)}</code>"` : "";
+          hintEl.innerHTML = `Showing keys <strong>#${startNum.toLocaleString()}–#${endNum.toLocaleString()}</strong> out of <strong>${s.filtered_keys.toLocaleString()}</strong>${filterNote} (${s.keys.toLocaleString()} total live keys).`;
         } else {
           hintEl.innerHTML = `Top item is <strong>Most Recently Used (MRU)</strong>. Bottom item is <strong>Least Recently Used (LRU)</strong> — evicted first when memory fills up.`;
         }
@@ -357,7 +449,9 @@
         const container = document.getElementById("entriesContainer");
         if (entries.length === 0) {
           ttlMaxSeen.clear();
-          container.innerHTML = '<div class="empty">Cache is currently empty. Click a demo button or run <code>SET</code> above!</div>';
+          container.innerHTML = s.query
+            ? `<div class="empty">No live keys match "<code>${escapeHtml(s.query)}</code>".</div>`
+            : '<div class="empty">Cache is currently empty. Click a demo button or run <code>SET</code> above!</div>';
           return;
         }
 
@@ -367,9 +461,10 @@
         }
 
         container.innerHTML = entries.map((e, idx) => {
-          const isMRU = idx === 0;
-          const isLRU = idx === entries.length - 1 && entries.length > 1;
-          const rankLabel = isMRU ? "#1 MRU" : (isLRU ? `#${idx + 1} LRU` : `#${idx + 1}`);
+          const globalRank = offset + idx + 1;
+          const isMRU = globalRank === 1 && !s.query;
+          const isLRU = globalRank === s.filtered_keys && s.filtered_keys > 1 && !s.query;
+          const rankLabel = isMRU ? "#1 MRU" : (isLRU ? `#${globalRank.toLocaleString()} LRU` : `#${globalRank.toLocaleString()}`);
           const rankClass = isMRU ? "rank mru" : (isLRU ? "rank lru" : "rank");
 
           let ttlHtml = '<span class="ttl-text" style="color:var(--muted)">Persistent (no TTL)</span>';

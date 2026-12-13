@@ -327,6 +327,16 @@ func TestStoreInspectMRUOrderAndExpiry(t *testing.T) {
 		t.Fatalf("unexpected limited Inspect(2): %+v", limited)
 	}
 
+	page2, total := s.InspectPage(1, 2, "")
+	if total != 3 || len(page2) != 2 || page2[0].Key != "newest" || page2[1].Key != "temp" {
+		t.Fatalf("unexpected InspectPage(1,2): total=%d entries=%+v", total, page2)
+	}
+
+	filtered, fTotal := s.InspectPage(0, 10, "NEW")
+	if fTotal != 1 || len(filtered) != 1 || filtered[0].Key != "newest" {
+		t.Fatalf("unexpected filtered InspectPage: total=%d entries=%+v", fTotal, filtered)
+	}
+
 	clk.Advance(5 * time.Second)
 	itemsAfter := s.Inspect(0)
 	if len(itemsAfter) != 2 || itemsAfter[0].Key != "oldest" || itemsAfter[1].Key != "newest" {

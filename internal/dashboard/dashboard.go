@@ -48,6 +48,11 @@ type stateResponse struct {
 	LogicalUsedBytes int64                 `json:"logical_used_bytes"`
 	LogicalMaxBytes  int64                 `json:"logical_max_bytes"`
 	Keys             int                   `json:"keys"`
+	FilteredKeys     int                   `json:"filtered_keys"`
+	Page             int                   `json:"page"`
+	Limit            int                   `json:"limit"`
+	TotalPages       int                   `json:"total_pages"`
+	Query            string                `json:"query"`
 	EvictionPolicy   string                `json:"eviction_policy"`
 	Entries          []store.EntrySnapshot `json:"entries"`
 }
@@ -124,7 +129,27 @@ func (d *Dashboard) handleIndex(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Dashboard) handleState(w http.ResponseWriter, r *http.Request) {
-	entries := d.store.Inspect(maxInspectEntries)
+	q := r.URL.Query()
+	page := parsePositiveInt(q.Get("page"), 1)
+	limit := parsePositiveInt(q.Get("limit"), maxInspectEntries)
+	if limit > 500 {
+		limit = 500
+	}
+	filter := strings.TrimSpace(q.Get("q"))
+
+	offset := (page - 1) * limit
+	entries, filteredTotal := d.store.InspectPage(offset, limit, filter)
+
+	totalPages := 1
+	if filteredTotal > 0 {
+		totalPages = (filteredTotal + limit - 1) / limit
+	}
+	if page > totalPages {
+		page = totalPages
+		offset = (page - 1) * limit
+		entries, filteredTotal = d.store.InspectPage(offset, limit, filter)
+	}
+
 	totalKeys := d.store.Size()
 	var snap metrics.Snapshot
 	if d.metrics != nil {
@@ -152,11 +177,27 @@ func (d *Dashboard) handleState(w http.ResponseWriter, r *http.Request) {
 		LogicalUsedBytes: snap.LogicalUsedBytes,
 		LogicalMaxBytes:  snap.LogicalMaxBytes,
 		Keys:             snap.Keys,
+		FilteredKeys:     filteredTotal,
+		Page:             page,
+		Limit:            limit,
+		TotalPages:       totalPages,
+		Query:            filter,
 		EvictionPolicy:   d.cfg.EvictionPolicy,
 		Entries:          entries,
 	}
 
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func parsePositiveInt(raw string, fallback int) int {
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
 }
 
 func (d *Dashboard) handleCommand(w http.ResponseWriter, r *http.Request) {

@@ -107,16 +107,27 @@ func TestDashboardStressOTPAndClearEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected stressResp: %+v", stressResp)
 	}
 
-	// Verify /api/state caps entries at maxInspectEntries while reporting all 2,000 LiveKeys
-	reqState := httptest.NewRequest(http.MethodGet, "/api/state", nil)
+	// Verify /api/state pagination and query filtering across all 2,000 keys
+	reqState := httptest.NewRequest(http.MethodGet, "/api/state?page=2&limit=100", nil)
 	recState := httptest.NewRecorder()
 	h.ServeHTTP(recState, reqState)
 	var st stateResponse
 	if err := json.Unmarshal(recState.Body.Bytes(), &st); err != nil {
 		t.Fatalf("decode state failed: %v", err)
 	}
-	if st.Keys != 2000 || len(st.Entries) != maxInspectEntries {
-		t.Fatalf("expected Keys=2000 and len(Entries)=%d, got Keys=%d len=%d", maxInspectEntries, st.Keys, len(st.Entries))
+	if st.Keys != 2000 || st.Page != 2 || st.TotalPages != 20 || len(st.Entries) != maxInspectEntries {
+		t.Fatalf("expected Keys=2000 Page=2 TotalPages=20 len=%d, got %+v", maxInspectEntries, st)
+	}
+
+	reqSearch := httptest.NewRequest(http.MethodGet, "/api/state?q=otp:user:1999", nil)
+	recSearch := httptest.NewRecorder()
+	h.ServeHTTP(recSearch, reqSearch)
+	var stSearch stateResponse
+	if err := json.Unmarshal(recSearch.Body.Bytes(), &stSearch); err != nil {
+		t.Fatalf("decode search failed: %v", err)
+	}
+	if stSearch.FilteredKeys != 1 || len(stSearch.Entries) != 1 || stSearch.Entries[0].Key != "otp:user:1999" {
+		t.Fatalf("unexpected search response: %+v", stSearch)
 	}
 
 	// Verify /api/clear removes all 2,000 keys

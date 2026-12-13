@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -365,16 +366,29 @@ func (s *Store) MaxBytes() int64 {
 // Inspect returns up to limit live entries ordered from Most Recently Used to Least Recently Used.
 // A limit <= 0 returns all live entries.
 func (s *Store) Inspect(limit int) []EntrySnapshot {
+	entries, _ := s.InspectPage(0, limit, "")
+	return entries
+}
+
+// InspectPage returns a paginated slice of live entries in MRU-to-LRU order matching filter (case-insensitive substring),
+// along with the total number of matching live entries.
+func (s *Store) InspectPage(offset, limit int, filter string) ([]EntrySnapshot, int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if offset < 0 {
+		offset = 0
+	}
+	filterLower := strings.ToLower(strings.TrimSpace(filter))
+
 	now := s.clock.Now()
 	var expired int64
-	capHint := len(s.items)
+	capHint := 100
 	if limit > 0 && limit < capHint {
 		capHint = limit
 	}
 	out := make([]EntrySnapshot, 0, capHint)
+	matched := 0
 
 	for elem := s.lru.Front(); elem != nil; {
 		next := elem.Next()
@@ -392,33 +406,37 @@ func (s *Store) Inspect(limit int) []EntrySnapshot {
 			elem = next
 			continue
 		}
-		if limit > 0 && len(out) >= limit {
-			break
+
+		if filterLower != "" && !strings.Contains(strings.ToLower(key), filterLower) {
+			elem = next
+			continue
 		}
 
-		ttlMs := int64(-1)
-		if !entry.ExpiresAt.IsZero() {
-			ttlMs = entry.ExpiresAt.Sub(now).Milliseconds()
-			if ttlMs < 0 {
-				ttlMs = 0
+		if matched >= offset && (limit <= 0 || len(out) < limit) {
+			ttlMs := int64(-1)
+			if !entry.ExpiresAt.IsZero() {
+				ttlMs = entry.ExpiresAt.Sub(now).Milliseconds()
+				if ttlMs < 0 {
+					ttlMs = 0
+				}
 			}
-		}
 
-		valStr := formatPreviewValue(entry.Value)
-		out = append(out, EntrySnapshot{
-			Key:        key,
-			Value:      valStr,
-			ValueBytes: len(entry.Value),
-			EntryBytes: entry.Size,
-			TTLMillis:  ttlMs,
-		})
+			out = append(out, EntrySnapshot{
+				Key:        key,
+				Value:      formatPreviewValue(entry.Value),
+				ValueBytes: len(entry.Value),
+				EntryBytes: entry.Size,
+				TTLMillis:  ttlMs,
+			})
+		}
+		matched++
 		elem = next
 	}
 
 	if expired > 0 && s.metrics != nil {
 		s.metrics.AddExpiredKeys(expired)
 	}
-	return out
+	return out, matched
 }
 
 func formatPreviewValue(b []byte) string {
