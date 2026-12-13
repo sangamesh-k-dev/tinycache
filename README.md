@@ -13,6 +13,9 @@
 
 ---
 
+> [!NOTE]
+> **Local & Educational Scope:** TinyCache (`v0.1.0`) is built for **local development, testing, and learning database internals** — not for production use (no `AUTH`, TLS, disk persistence, or clustering). Because it speaks standard RESP2, you can test locally with TinyCache and switch your host/port to **Redis** or **Valkey** in production.
+
 ## Why TinyCache? (Real-Life Story)
 
 Imagine a user logging into your app with a 5-minute OTP, a bot spamming your submit button, or 10,000 shoppers opening the same product page at the same time.
