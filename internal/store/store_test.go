@@ -311,7 +311,7 @@ func TestStoreInspectMRUOrderAndExpiry(t *testing.T) {
 	_ = s.Set("newest", []byte("3"), 0)
 	_, _ = s.Get("oldest") // touch oldest -> MRU order: [oldest, newest, temp]
 
-	items := s.Inspect()
+	items := s.Inspect(0)
 	if len(items) != 3 {
 		t.Fatalf("expected 3 entries, got %d", len(items))
 	}
@@ -322,8 +322,13 @@ func TestStoreInspectMRUOrderAndExpiry(t *testing.T) {
 		t.Fatalf("unexpected TTLs: %+v", items)
 	}
 
+	limited := s.Inspect(2)
+	if len(limited) != 2 || limited[0].Key != "oldest" || limited[1].Key != "newest" {
+		t.Fatalf("unexpected limited Inspect(2): %+v", limited)
+	}
+
 	clk.Advance(5 * time.Second)
-	itemsAfter := s.Inspect()
+	itemsAfter := s.Inspect(0)
 	if len(itemsAfter) != 2 || itemsAfter[0].Key != "oldest" || itemsAfter[1].Key != "newest" {
 		t.Fatalf("expected expired key removed by Inspect, got %+v", itemsAfter)
 	}

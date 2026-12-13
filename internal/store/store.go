@@ -362,14 +362,19 @@ func (s *Store) MaxBytes() int64 {
 	return s.maxBytes
 }
 
-// Inspect returns a snapshot of all live entries ordered from Most Recently Used to Least Recently Used.
-func (s *Store) Inspect() []EntrySnapshot {
+// Inspect returns up to limit live entries ordered from Most Recently Used to Least Recently Used.
+// A limit <= 0 returns all live entries.
+func (s *Store) Inspect(limit int) []EntrySnapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	now := s.clock.Now()
 	var expired int64
-	out := make([]EntrySnapshot, 0, len(s.items))
+	capHint := len(s.items)
+	if limit > 0 && limit < capHint {
+		capHint = limit
+	}
+	out := make([]EntrySnapshot, 0, capHint)
 
 	for elem := s.lru.Front(); elem != nil; {
 		next := elem.Next()
@@ -386,6 +391,9 @@ func (s *Store) Inspect() []EntrySnapshot {
 			expired++
 			elem = next
 			continue
+		}
+		if limit > 0 && len(out) >= limit {
+			break
 		}
 
 		ttlMs := int64(-1)

@@ -93,7 +93,12 @@ cd tinycache
 ```bash
 go run ./cmd/tinycache --port 6380
 ```
-Then open **`http://127.0.0.1:8080`** in your browser to watch live keys, TTL countdown bars, LRU eviction order (`MRU -> LRU`), memory usage, and 1-click real-life demos in real time! *(Pass `--http-port 0` to disable the web visualizer.)*
+Then open **`http://127.0.0.1:8080`** in your browser to watch live keys, TTL countdown bars, LRU eviction order (`MRU -> LRU`), memory usage, and **1-click demos (including a 1,00,000 concurrent OTP stress test)** in real time! *(Pass `--http-port 0` to disable the web visualizer.)*
+
+You can also run the 1-lakh concurrent OTP burst from a second terminal while watching the dashboard:
+```bash
+go run ./examples/otp-load --count 100000 --clients 50 --port 6380
+```
 
 **Terminal 2 — Connect with the interactive CLI (or `redis-cli`):**
 ```bash

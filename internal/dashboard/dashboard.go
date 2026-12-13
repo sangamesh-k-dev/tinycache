@@ -1,13 +1,19 @@
 package dashboard
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 	"unicode"
 
 	"tinycache/internal/commands"
@@ -57,6 +63,29 @@ type commandResponse struct {
 	Reply string `json:"reply"`
 }
 
+const maxInspectEntries = 100
+
+type stressOTPRequest struct {
+	Count      int `json:"count"`
+	Clients    int `json:"clients"`
+	TTLSeconds int `json:"ttl_seconds"`
+}
+
+type stressOTPResponse struct {
+	OK           bool    `json:"ok"`
+	Count        int     `json:"count"`
+	Succeeded    int64   `json:"succeeded"`
+	Failed       int64   `json:"failed"`
+	Clients      int     `json:"clients"`
+	TTLSeconds   int     `json:"ttl_seconds"`
+	DurationMs   float64 `json:"duration_ms"`
+	OpsPerSec    float64 `json:"ops_per_sec"`
+	UsedBytes    int64   `json:"used_bytes"`
+	LiveKeys     int     `json:"live_keys"`
+	EvictedDelta int64   `json:"evicted_delta"`
+	Error        string  `json:"error,omitempty"`
+}
+
 // New constructs a Dashboard backed by cfg, s, and m.
 func New(cfg config.Config, s *store.Store, m *metrics.Metrics) *Dashboard {
 	d := &Dashboard{
@@ -69,6 +98,8 @@ func New(cfg config.Config, s *store.Store, m *metrics.Metrics) *Dashboard {
 	d.mux.HandleFunc("GET /", d.handleIndex)
 	d.mux.HandleFunc("GET /api/state", d.handleState)
 	d.mux.HandleFunc("POST /api/command", d.handleCommand)
+	d.mux.HandleFunc("POST /api/stress/otp", d.handleStressOTP)
+	d.mux.HandleFunc("POST /api/clear", d.handleClear)
 	return d
 }
 
@@ -93,17 +124,18 @@ func (d *Dashboard) handleIndex(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Dashboard) handleState(w http.ResponseWriter, r *http.Request) {
-	entries := d.store.Inspect()
+	entries := d.store.Inspect(maxInspectEntries)
+	totalKeys := d.store.Size()
 	var snap metrics.Snapshot
 	if d.metrics != nil {
-		snap = d.metrics.Snapshot(d.cfg.Port, d.store.UsedBytes(), d.store.MaxBytes(), len(entries))
+		snap = d.metrics.Snapshot(d.cfg.Port, d.store.UsedBytes(), d.store.MaxBytes(), totalKeys)
 	} else {
 		snap = metrics.Snapshot{
 			Version:          metrics.Version,
 			TCPPort:          d.cfg.Port,
 			LogicalUsedBytes: d.store.UsedBytes(),
 			LogicalMaxBytes:  d.store.MaxBytes(),
-			Keys:             len(entries),
+			Keys:             totalKeys,
 		}
 	}
 
@@ -169,6 +201,183 @@ func (d *Dashboard) handleCommand(w http.ResponseWriter, r *http.Request) {
 	ok := res.Value.Type != protocol.TypeError
 	typeName, formatted := formatValue(res.Value)
 	writeJSON(w, http.StatusOK, commandResponse{OK: ok, Type: typeName, Reply: formatted})
+}
+
+func (d *Dashboard) handleClear(w http.ResponseWriter, r *http.Request) {
+	keys, err := d.store.Keys("*")
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, commandResponse{OK: false, Type: "error", Reply: err.Error()})
+		return
+	}
+	deleted := d.store.DeleteMany(keys)
+	writeJSON(w, http.StatusOK, commandResponse{
+		OK:    true,
+		Type:  "integer",
+		Reply: fmt.Sprintf("Cleared %d keys", deleted),
+	})
+}
+
+func (d *Dashboard) handleStressOTP(w http.ResponseWriter, r *http.Request) {
+	req := stressOTPRequest{
+		Count:      100000,
+		Clients:    50,
+		TTLSeconds: 300,
+	}
+	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+		body, err := io.ReadAll(r.Body)
+		if err == nil && len(bytes.TrimSpace(body)) > 0 {
+			if err := json.Unmarshal(body, &req); err != nil {
+				writeJSON(w, http.StatusBadRequest, stressOTPResponse{OK: false, Error: "invalid JSON payload"})
+				return
+			}
+		}
+	}
+
+	if req.Count <= 0 {
+		req.Count = 100000
+	}
+	if req.Count > 200000 {
+		req.Count = 200000
+	}
+	if req.Clients <= 0 {
+		req.Clients = 50
+	}
+	maxAllowedClients := d.cfg.MaxClients
+	if maxAllowedClients <= 0 {
+		maxAllowedClients = 50
+	}
+	if req.Clients > maxAllowedClients {
+		req.Clients = maxAllowedClients
+	}
+	if req.Clients > req.Count {
+		req.Clients = req.Count
+	}
+	if req.TTLSeconds <= 0 {
+		req.TTLSeconds = 300
+	}
+
+	var evictedBefore int64
+	if d.metrics != nil {
+		evictedBefore = d.metrics.EvictedKeys()
+	}
+
+	addr := d.cfg.Address()
+	ttlStr := strconv.Itoa(req.TTLSeconds)
+	const batchSize = 250
+
+	var succeeded atomic.Int64
+	var failed atomic.Int64
+	var firstErr atomic.Value
+
+	start := time.Now()
+	var wg sync.WaitGroup
+
+	base := req.Count / req.Clients
+	rem := req.Count % req.Clients
+
+	for wIdx := 0; wIdx < req.Clients; wIdx++ {
+		nItems := base
+		if wIdx < rem {
+			nItems++
+		}
+		offset := wIdx*base + minInt(wIdx, rem)
+
+		wg.Add(1)
+		go func(startID, total int) {
+			defer wg.Done()
+
+			conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+			if err != nil {
+				failed.Add(int64(total))
+				firstErr.CompareAndSwap("", err.Error())
+				return
+			}
+			defer conn.Close()
+
+			parser := protocol.NewParser(conn, d.cfg.MaxRequestSize, d.cfg.MaxArgs)
+			var buf bytes.Buffer
+
+			for sent := 0; sent < total; {
+				chunk := batchSize
+				if sent+chunk > total {
+					chunk = total - sent
+				}
+				buf.Reset()
+				for j := 0; j < chunk; j++ {
+					id := startID + sent + j + 1
+					key := "otp:user:" + strconv.Itoa(id)
+					code := strconv.Itoa(100000 + (id*7919)%900000)
+					_ = protocol.WriteArrayHeader(&buf, 5)
+					_ = protocol.WriteBulkString(&buf, []byte("SET"))
+					_ = protocol.WriteBulkString(&buf, []byte(key))
+					_ = protocol.WriteBulkString(&buf, []byte(code))
+					_ = protocol.WriteBulkString(&buf, []byte("EX"))
+					_ = protocol.WriteBulkString(&buf, []byte(ttlStr))
+				}
+
+				_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+				if _, err := conn.Write(buf.Bytes()); err != nil {
+					failed.Add(int64(total - sent))
+					firstErr.CompareAndSwap("", err.Error())
+					return
+				}
+
+				_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+				for j := 0; j < chunk; j++ {
+					val, err := parser.ReadValue()
+					if err != nil {
+						failed.Add(int64(total - sent - j))
+						firstErr.CompareAndSwap("", err.Error())
+						return
+					}
+					if val.Type == protocol.TypeError {
+						failed.Add(1)
+						firstErr.CompareAndSwap("", val.Str)
+					} else {
+						succeeded.Add(1)
+					}
+				}
+				sent += chunk
+			}
+		}(offset, nItems)
+	}
+	wg.Wait()
+
+	elapsed := time.Since(start)
+	ms := float64(elapsed.Nanoseconds()) / 1e6
+	if ms <= 0 {
+		ms = 0.01
+	}
+	opsSec := float64(succeeded.Load()) / (ms / 1000.0)
+
+	var evictedAfter int64
+	if d.metrics != nil {
+		evictedAfter = d.metrics.EvictedKeys()
+	}
+
+	errMsg, _ := firstErr.Load().(string)
+	writeJSON(w, http.StatusOK, stressOTPResponse{
+		OK:           failed.Load() == 0,
+		Count:        req.Count,
+		Succeeded:    succeeded.Load(),
+		Failed:       failed.Load(),
+		Clients:      req.Clients,
+		TTLSeconds:   req.TTLSeconds,
+		DurationMs:   ms,
+		OpsPerSec:    opsSec,
+		UsedBytes:    d.store.UsedBytes(),
+		LiveKeys:     d.store.Size(),
+		EvictedDelta: evictedAfter - evictedBefore,
+		Error:        errMsg,
+	})
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

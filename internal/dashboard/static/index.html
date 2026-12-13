@@ -177,18 +177,21 @@
         <button class="primary" onclick="runDemoOTP()">1. Send Login OTP (15s TTL)</button>
         <button class="green" onclick="runDemoRateLimit()">2. Simulate API Hit (+1 Counter)</button>
         <button class="purple" onclick="runDemoSeedPages()">3. Seed 4 Hot Pages</button>
-        <button class="danger" onclick="clearVisibleKeys()">Clear Keys</button>
+        <button class="primary" id="btn10k" onclick="runStressOTP(10000, 25)">4. Blast 10,000 OTPs</button>
+        <button class="primary" id="btn100k" style="border-color:var(--cyan);box-shadow:0 0 0 1px rgba(0,242,254,0.25)" onclick="runStressOTP(100000, 50)">5. Blast 1,00,000 OTPs (50 TCP Clients)</button>
+        <button class="danger" onclick="clearAllKeys()">Clear All Keys</button>
       </div>
       <form class="cmd-row" onsubmit="event.preventDefault(); sendRawCommand();">
         <input id="cmdInput" type="text" placeholder='e.g. SET session:alice "active" EX 20' value='SET otp:user:42 "482910" EX 15' />
         <button class="primary" type="submit">Run Command</button>
       </form>
       <div id="replyBox" class="reply-box">Ready. Run a command or click a demo above.</div>
+      <div id="stressExplain" class="reply-box" style="display:none;color:#e6edf3;border-color:rgba(0,242,254,0.45)"></div>
     </section>
 
     <section class="panel">
       <h2>Live Cache Keys (MRU &rarr; LRU Order) <span style="font-size:12.5px;color:var(--muted)" id="uptimeText">Uptime: 0s</span></h2>
-      <p class="hint">Top item is <strong>Most Recently Used (MRU)</strong>. Bottom item is <strong>Least Recently Used (LRU)</strong> — evicted first when memory fills up.</p>
+      <p class="hint" id="inspectHint">Top item is <strong>Most Recently Used (MRU)</strong>. Bottom item is <strong>Least Recently Used (LRU)</strong> — evicted first when memory fills up.</p>
       <div class="lru-legend">
         <span><strong>MRU</strong> = Recently read/written</span>
         <span><strong>LRU</strong> = Next eviction candidate</span>
@@ -264,10 +267,55 @@
       await execCommand(`MSET page:home "cached-html-v1" page:pricing "tiers-json" page:docs "readme-html" flag:dark "on"`);
     }
 
-    async function clearVisibleKeys() {
-      if (currentKeys.length === 0) return;
-      const quoted = currentKeys.map(k => `"${k.replace(/"/g, '\\"')}"`).join(" ");
-      await execCommand("DEL " + quoted);
+    async function clearAllKeys() {
+      const box = document.getElementById("replyBox");
+      try {
+        const res = await fetch("/api/clear", { method: "POST" });
+        const data = await res.json();
+        box.className = "reply-box reply-ok";
+        box.textContent = "> FLUSH ALL LIVE KEYS\n" + (data.reply || "");
+        document.getElementById("stressExplain").style.display = "none";
+      } catch (err) {
+        box.className = "reply-box reply-err";
+        box.textContent = "Clear failed: " + err.message;
+      }
+      await refreshState();
+    }
+
+    async function runStressOTP(count, clients) {
+      const explain = document.getElementById("stressExplain");
+      const btn10k = document.getElementById("btn10k");
+      const btn100k = document.getElementById("btn100k");
+      btn10k.disabled = true;
+      btn100k.disabled = true;
+
+      explain.style.display = "block";
+      explain.className = "reply-box";
+      explain.textContent = `Running ${count.toLocaleString()} concurrent OTP requests across ${clients} real TCP clients...`;
+
+      try {
+        const res = await fetch("/api/stress/otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ count, clients, ttl_seconds: 300 })
+        });
+        const d = await res.json();
+        explain.className = "reply-box " + (d.ok ? "reply-ok" : "reply-err");
+        explain.textContent =
+          `WHAT HAPPENED ON THE BACKEND (${d.count.toLocaleString()} OTPs):\n` +
+          `1. Network: ${d.clients} parallel TCP connections dialed ${document.getElementById("tcpAddr").textContent} and pipelined RESP2 SET commands.\n` +
+          `2. Throughput: ${d.succeeded.toLocaleString()} succeeded, ${d.failed.toLocaleString()} failed in ${d.duration_ms.toFixed(1)} ms (${Math.round(d.ops_per_sec).toLocaleString()} OTPs/sec).\n` +
+          `3. Storage & RAM: ${d.live_keys.toLocaleString()} total live keys using ${formatBytes(d.used_bytes)} logical RAM.\n` +
+          `4. Expiration & Eviction: Every OTP has a 300s TTL countdown. LRU evicted ${d.evicted_delta.toLocaleString()} keys during this burst.` +
+          (d.error ? `\nError detail: ${d.error}` : "");
+      } catch (err) {
+        explain.className = "reply-box reply-err";
+        explain.textContent = "Stress test failed: " + err.message;
+      } finally {
+        btn10k.disabled = false;
+        btn100k.disabled = false;
+      }
+      await refreshState();
     }
 
     function quoteKey(k) {
@@ -284,13 +332,13 @@
         document.getElementById("evictPolicy").textContent = (s.eviction_policy || "lru").toUpperCase();
         document.getElementById("uptimeText").textContent = "Uptime: " + s.uptime_seconds + "s";
 
-        document.getElementById("stKeys").textContent = s.keys;
-        document.getElementById("stHits").textContent = s.cache_hits;
-        document.getElementById("stMisses").textContent = s.cache_misses;
-        document.getElementById("stExpired").textContent = s.expired_keys;
-        document.getElementById("stEvicted").textContent = s.evicted_keys;
-        document.getElementById("stCmds").textContent = s.total_commands;
-        document.getElementById("stClients").textContent = s.connected_clients;
+        document.getElementById("stKeys").textContent = s.keys.toLocaleString();
+        document.getElementById("stHits").textContent = s.cache_hits.toLocaleString();
+        document.getElementById("stMisses").textContent = s.cache_misses.toLocaleString();
+        document.getElementById("stExpired").textContent = s.expired_keys.toLocaleString();
+        document.getElementById("stEvicted").textContent = s.evicted_keys.toLocaleString();
+        document.getElementById("stCmds").textContent = s.total_commands.toLocaleString();
+        document.getElementById("stClients").textContent = s.connected_clients.toLocaleString();
 
         const pct = s.logical_max_bytes > 0 ? Math.min(100, (s.logical_used_bytes / s.logical_max_bytes) * 100) : 0;
         document.getElementById("memFill").style.width = pct.toFixed(1) + "%";
@@ -299,6 +347,12 @@
         document.getElementById("memMax").textContent = formatBytes(s.logical_max_bytes);
 
         const entries = s.entries || [];
+        const hintEl = document.getElementById("inspectHint");
+        if (s.keys > entries.length) {
+          hintEl.innerHTML = `Showing top <strong>${entries.length}</strong> Most Recently Used keys out of <strong>${s.keys.toLocaleString()}</strong> live keys (capped so your browser stays fast).`;
+        } else {
+          hintEl.innerHTML = `Top item is <strong>Most Recently Used (MRU)</strong>. Bottom item is <strong>Least Recently Used (LRU)</strong> — evicted first when memory fills up.`;
+        }
         currentKeys = entries.map(e => e.key);
         const container = document.getElementById("entriesContainer");
         if (entries.length === 0) {
